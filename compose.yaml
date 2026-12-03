@@ -1,0 +1,93 @@
+name: p21-mcp-client
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: p21
+      POSTGRES_USER: p21
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U p21 -d p21"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  mcp-fixture:
+    build: ./backend
+    command: ["python", "-m", "app.mcp.fixture_server", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://p21:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/p21
+      AUTH_KEYS: '{"${P21_API_KEY:?Set P21_API_KEY in .env}":{"tenant_id":"learning-lab","caller_id":"local-engineer","role":"steward"}}'
+      MCP_SERVERS: '[{"name":"fixture-stdio","transport":"stdio","command":"python","args":["-m","app.mcp.fixture_server"],"cwd":"/app","allow":["lookup_policy","word_count","slow_lookup","search_notes","create_ticket"]},{"name":"fixture-http","transport":"streamable_http","url":"http://mcp-fixture:8000/mcp","allow":["lookup_policy","word_count","search_notes"]}]'
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-fixture}
+      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
+      AZURE_OPENAI_CHAT_DEPLOYMENT: ${AZURE_OPENAI_CHAT_DEPLOYMENT:-}
+      AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-2024-10-21}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+      TOOL_TIMEOUT_SECONDS: "2"
+      TOOL_MAX_RETRIES: "1"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tracing:4318
+    depends_on:
+      db:
+        condition: service_healthy
+      mcp-fixture:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  ui:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:5221:8080"
+    environment:
+      BACKEND_UPSTREAM: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+  tracing:
+    image: jaegertracing/all-in-one:1.64.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16721:16686"
+    restart: unless-stopped
+  ui-tests:
+    build:
+      context: ./frontend
+      target: test
+    profiles: [test]
+  tests:
+    build:
+      context: ./backend
+      target: test
+    profiles: [test]
+    environment:
+      TEST_DATABASE_URL: postgresql+asyncpg://p21:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@test-db:5432/p21_test
+    depends_on:
+      test-db:
+        condition: service_healthy
+  test-db:
+    image: postgres:16-alpine
+    profiles: [test]
+    environment:
+      POSTGRES_DB: p21_test
+      POSTGRES_USER: p21
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U p21 -d p21_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+volumes:
+  postgres-data:
