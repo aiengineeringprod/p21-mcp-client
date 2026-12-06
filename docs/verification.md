@@ -1,5 +1,30 @@
 # Verification
 
+## Current fixture container release (2026-12-06)
+
+[Source-matched report](../../../quality/ci-checks/p21-browser-release/results.json):
+**78 backend / 15 frontend / 1 browser test passed, zero skipped**.
+Compose configuration, runtime/test image builds, readiness, OpenAPI/Swagger,
+browser scenarios and cleanup passed. Seven fresh README-linked screenshots
+are persisted in `docs/screenshots/`.
+
+The browser exercises real fixture MCP discovery over stdio and Streamable HTTP,
+quarantined metadata, an allowed cited answer, policy denial, bounded slow-read
+retry, audit and seven-answer quiz grading. A component regression covers the
+repaired Knowledge Base icon mapping.
+
+Repeat from this project:
+
+```bash
+python3 .github/scripts/compose_ci.py --project-id p21 --browser
+```
+
+This is an isolated working-tree fixture run, not hosted Actions, clean-checkout
+reproduction, live Azure or third-party MCP interoperability verification.
+Existing databases were untouched; the temporary stack and volumes were removed.
+
+## Historical native verification
+
 ## Environment for this verification
 
 | Item | Value |

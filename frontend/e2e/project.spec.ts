@@ -75,7 +75,13 @@ test("connects, discovers tools, runs the agent through policy, and documents th
   await page.screenshot({ path: join(screenshotDirectory, "api-explorer.png"), fullPage: true });
 
   await page.getByRole("button", { name: "Check My Understanding", exact: true }).click();
-  await expect(page.getByRole("button", { name: /Check all \d+ answers/ })).toBeVisible();
+  const questions = page.locator("article.question");
+  await expect(questions).toHaveCount(7);
+  for (let index = 0; index < 7; index += 1) {
+    await questions.nth(index).getByRole("button").first().click();
+  }
+  await page.getByRole("button", { name: "Check all 7 answers" }).click();
+  await expect(page.getByRole("status")).toContainText("/ 7 correct");
   await page.screenshot({ path: join(screenshotDirectory, "check-my-understanding.png"), fullPage: true });
 
   expect(failures).toEqual([]);
